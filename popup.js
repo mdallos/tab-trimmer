@@ -1,7 +1,8 @@
-const enabledEl  = document.getElementById('enabled');
-const tabLimitEl = document.getElementById('tabLimit');
-const limitRowEl = document.getElementById('limitRow');
-const statusEl   = document.getElementById('status');
+const enabledEl    = document.getElementById('enabled');
+const tabLimitEl   = document.getElementById('tabLimit');
+const limitRowEl   = document.getElementById('limitRow');
+const statusEl     = document.getElementById('status');
+const cleanupBtnEl = document.getElementById('cleanupBtn');
 
 let saveTimer = null;
 
@@ -37,4 +38,13 @@ enabledEl.addEventListener('change', () => {
 tabLimitEl.addEventListener('change', save);
 tabLimitEl.addEventListener('keydown', e => {
   if (e.key === 'Enter') { tabLimitEl.blur(); save(); }
+});
+
+cleanupBtnEl.addEventListener('click', () => {
+  cleanupBtnEl.disabled = true;
+  chrome.windows.getCurrent(win => {
+    chrome.runtime.sendMessage({ type: 'CLEANUP_NOW', windowId: win.id }, () => {
+      cleanupBtnEl.disabled = false;
+    });
+  });
 });

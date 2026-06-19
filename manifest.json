@@ -3,7 +3,7 @@
   "name": "Tab Trimmer",
   "version": "1.0.0",
   "description": "Automatically closes the oldest unpinned tab when your per-window tab limit is reached.",
-  "permissions": ["tabs", "storage", "notifications"],
+  "permissions": ["tabs", "storage", "notifications", "windows"],
   "background": {
     "service_worker": "background.js"
   },
