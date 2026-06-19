@@ -120,12 +120,42 @@ body {
   pointer-events: none;
 }
 
+/* Footer: button + status */
+.footer {
+  padding: 8px 16px 12px;
+  border-top: 1px solid #e8e8e8;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#cleanupBtn {
+  width: 100%;
+  padding: 7px 0;
+  background: #1a73e8;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s;
+}
+
+#cleanupBtn:hover {
+  background: #1558b0;
+}
+
+#cleanupBtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Status bar */
 .status {
   font-size: 11px;
   color: #1a73e8;
-  padding: 0 16px 10px;
-  min-height: 22px;
+  min-height: 16px;
   transition: opacity 0.3s;
 }
 

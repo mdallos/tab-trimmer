@@ -1,4 +1,5 @@
 const DEFAULTS = { enabled: true, tabLimit: 30 };
+const BADGE_COLOR = '#1a73e8';
 
 function storageGet(keys) {
   return new Promise(resolve => chrome.storage.local.get(keys, resolve));
@@ -21,37 +22,118 @@ async function getLastActiveTimes() {
   return data.lastActiveTimes ?? {};
 }
 
-// Seed settings on first install only — never overwrite user changes.
+// --- Badge ---
+
+async function updateBadge(windowId) {
+  if (!windowId || windowId === chrome.windows.WINDOW_ID_NONE) return;
+  const tabs = await new Promise(resolve =>
+    chrome.tabs.query({ windowId, pinned: false }, resolve)
+  );
+  chrome.action.setBadgeText({ text: String(tabs.length) });
+  chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
+}
+
+async function updateBadgeForFocusedWindow() {
+  const win = await new Promise(resolve =>
+    chrome.windows.getLastFocused(resolve)
+  );
+  if (win && win.id !== chrome.windows.WINDOW_ID_NONE) {
+    updateBadge(win.id);
+  }
+}
+
+chrome.windows.onFocusChanged.addListener(windowId => {
+  if (windowId !== chrome.windows.WINDOW_ID_NONE) {
+    updateBadge(windowId);
+  }
+});
+
+// --- On-demand cleanup ---
+
+async function cleanupNow(windowId) {
+  const { tabLimit } = await storageGet(['tabLimit']);
+  const limit = Math.max(5, tabLimit ?? DEFAULTS.tabLimit);
+
+  const tabs = await new Promise(resolve =>
+    chrome.tabs.query({ windowId, pinned: false }, resolve)
+  );
+  if (!tabs.length) return;
+
+  const times = await getLastActiveTimes();
+  const sorted = tabs
+    .map(t => ({ tab: t, lastActive: times[t.id] ?? 0 }))
+    .sort((a, b) => a.lastActive - b.lastActive);
+
+  const excess = tabs.length - limit;
+  const toClose = excess > 0 ? sorted.slice(0, excess) : sorted.slice(0, 1);
+
+  const notifiable = toClose.filter(({ tab }) => !tab.discarded);
+  if (notifiable.length === 1) {
+    chrome.notifications.create({
+      type: 'basic',
+      iconUrl: chrome.runtime.getURL('icons/icon48.png'),
+      title: 'Tab Trimmer',
+      message: `Closed: ${notifiable[0].tab.title || notifiable[0].tab.url || 'Untitled tab'}`,
+    });
+  } else if (notifiable.length > 1) {
+    chrome.notifications.create({
+      type: 'basic',
+      iconUrl: chrome.runtime.getURL('icons/icon48.png'),
+      title: 'Tab Trimmer',
+      message: `Closed ${notifiable.length} tabs`,
+    });
+  }
+
+  for (const { tab } of toClose) {
+    chrome.tabs.remove(tab.id);
+  }
+
+  updateBadge(windowId);
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg.type === 'CLEANUP_NOW') {
+    cleanupNow(msg.windowId).then(() => sendResponse({ done: true }));
+    return true;
+  }
+});
+
+// --- Seed settings on first install ---
+
 chrome.runtime.onInstalled.addListener(async () => {
   const data = await storageGet(['enabled', 'tabLimit']);
   const patch = {};
   if (data.enabled === undefined) patch.enabled = DEFAULTS.enabled;
   if (data.tabLimit === undefined) patch.tabLimit = DEFAULTS.tabLimit;
   if (Object.keys(patch).length) await storageSet(patch);
+  updateBadgeForFocusedWindow();
 });
 
-// Record whenever the user switches to a tab.
-chrome.tabs.onActivated.addListener(async ({ tabId }) => {
+// --- Tab lifecycle ---
+
+chrome.tabs.onActivated.addListener(async ({ tabId, windowId }) => {
   const times = await getLastActiveTimes();
   times[tabId] = Date.now();
   await storageSet({ lastActiveTimes: times });
+  updateBadge(windowId);
 });
 
-// Keep storage tidy when a tab closes.
-chrome.tabs.onRemoved.addListener(async tabId => {
+chrome.tabs.onRemoved.addListener(async (tabId, { windowId }) => {
   const times = await getLastActiveTimes();
   if (tabId in times) {
     delete times[tabId];
     await storageSet({ lastActiveTimes: times });
   }
+  updateBadge(windowId);
 });
 
 // Core: runs every time a new tab is opened in any window.
 chrome.tabs.onCreated.addListener(async newTab => {
+  updateBadge(newTab.windowId);
+
   const { enabled, tabLimit } = await getSettings();
   if (!enabled) return;
 
-  // Count unpinned tabs in the same window (the new tab is already included).
   const windowTabs = await new Promise(resolve =>
     chrome.tabs.query({ windowId: newTab.windowId, pinned: false }, resolve)
   );
@@ -60,9 +142,8 @@ chrome.tabs.onCreated.addListener(async newTab => {
 
   const times = await getLastActiveTimes();
 
-  // Rank candidates by last-active time ascending (never-seen tabs sort first).
   const candidates = windowTabs
-    .filter(t => t.id !== newTab.id)  // don't immediately close what the user just opened
+    .filter(t => t.id !== newTab.id)
     .map(t => ({ tab: t, lastActive: times[t.id] ?? 0 }))
     .sort((a, b) => a.lastActive - b.lastActive);
 
@@ -70,7 +151,6 @@ chrome.tabs.onCreated.addListener(async newTab => {
 
   const { tab } = candidates[0];
 
-  // Notify only when Chrome hasn't already offloaded the tab.
   if (!tab.discarded) {
     chrome.notifications.create({
       type: 'basic',
