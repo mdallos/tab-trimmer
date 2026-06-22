@@ -12,6 +12,7 @@ Every time you open a new tab, Tab Trimmer checks the number of unpinned tabs in
 - **Discarded tabs** (already offloaded from memory by Chrome) are closed silently.
 - **Active/loaded tabs** that get closed show a brief system notification with the page title so you know what was removed.
 - The limit and tracking are **per window** — each window is managed independently.
+- The extension icon shows a live badge with the current unpinned tab count for the focused window (blue when under the limit, red when at or over it, gray when disabled).
 
 ---
 
@@ -41,7 +42,8 @@ Click the toolbar icon to open the popup.
 | Setting | Default | Description |
 |---|---|---|
 | **Enabled** | On | Toggle the extension on or off without uninstalling it. |
-| **Tab limit per window** | 30 | Number of unpinned tabs allowed before cleanup triggers. Minimum is 5. |
+| **Tab limit per window** | 30 | Number of unpinned tabs allowed before automatic cleanup triggers. Minimum is 5. |
+| **Clean up now** | — | Immediately trim the current window down to the configured limit. If already at or under the limit, closes the single oldest tab. Works even when the extension is disabled. |
 
 Settings are saved automatically on change and persist across browser restarts.
 
@@ -54,6 +56,7 @@ Settings are saved automatically on change and persist across browser restarts.
 | `tabs` | Read tab state (pinned, discarded, last active) and close tabs. |
 | `storage` | Persist settings and per-tab last-active timestamps. |
 | `notifications` | Show a brief alert when a non-discarded tab is closed. |
+| `windows` | Detect which window is focused to keep the badge count accurate. |
 
 ---
 
@@ -64,7 +67,7 @@ tab-trimmer/
 ├── manifest.json        Chrome extension manifest (MV3)
 ├── background.js        Service worker — tab event handling and cleanup logic
 ├── popup.html           Toolbar popup UI
-├── popup.js             Popup logic (load/save settings)
+├── popup.js             Popup logic (load/save settings, on-demand cleanup)
 ├── popup.css            Popup styles
 ├── generate_icons.py    Generates PNG icons (no dependencies, Python 3 only)
 └── icons/
@@ -78,5 +81,5 @@ tab-trimmer/
 ## Notes
 
 - **Tab age** is measured by last-activation time (i.e. when you last clicked on or switched to a tab). Tabs that were never activated since the extension was installed are treated as the oldest.
-- Cleanup fires **once per new tab opened** — if you're already over the limit before opening a new tab, only one extra tab is removed per open event.
+- Automatic cleanup fires **once per new tab opened** — if you're already over the limit before opening a new tab, only one extra tab is removed per open event. Use **Clean up now** to trim all excess at once.
 - Tab tracking is stored in `chrome.storage.local` so it survives service-worker restarts.
