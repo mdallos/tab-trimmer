@@ -1,5 +1,7 @@
 const DEFAULTS = { enabled: true, tabLimit: 30 };
-const BADGE_COLOR = '#1a73e8';
+const BADGE_BLUE  = '#1a73e8';
+const BADGE_RED   = '#d93025';
+const BADGE_GRAY  = '#999999';
 
 function storageGet(keys) {
   return new Promise(resolve => chrome.storage.local.get(keys, resolve));
@@ -26,11 +28,16 @@ async function getLastActiveTimes() {
 
 async function updateBadge(windowId) {
   if (!windowId || windowId === chrome.windows.WINDOW_ID_NONE) return;
-  const tabs = await new Promise(resolve =>
-    chrome.tabs.query({ windowId, pinned: false }, resolve)
-  );
-  chrome.action.setBadgeText({ text: String(tabs.length) });
-  chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
+  const [tabs, { enabled, tabLimit }] = await Promise.all([
+    new Promise(resolve => chrome.tabs.query({ windowId, pinned: false }, resolve)),
+    getSettings(),
+  ]);
+  const count = tabs.length;
+  const color = !enabled ? BADGE_GRAY
+              : count >= tabLimit ? BADGE_RED
+              : BADGE_BLUE;
+  chrome.action.setBadgeText({ text: String(count) });
+  chrome.action.setBadgeBackgroundColor({ color });
 }
 
 async function updateBadgeForFocusedWindow() {
@@ -41,6 +48,13 @@ async function updateBadgeForFocusedWindow() {
     updateBadge(win.id);
   }
 }
+
+// Recolor badge immediately when the user changes settings in the popup.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && ('enabled' in changes || 'tabLimit' in changes)) {
+    updateBadgeForFocusedWindow();
+  }
+});
 
 chrome.windows.onFocusChanged.addListener(windowId => {
   if (windowId !== chrome.windows.WINDOW_ID_NONE) {
