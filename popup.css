@@ -21,8 +21,8 @@ body {
 }
 
 .icon {
-  font-size: 16px;
-  line-height: 1;
+  width: 18px;
+  height: 18px;
 }
 
 .title {

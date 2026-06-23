@@ -1,4 +1,4 @@
-# ✂ Tab Trimmer
+# <img src="icons/icon48.png" width="24" valign="middle"> Tab Trimmer
 
 A lightweight Chrome extension that keeps your tab count under control — automatically closing the oldest unused tab in a window the moment you open one too many.
 
